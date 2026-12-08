@@ -1,20 +1,16 @@
-from bale import Bot
 import asyncio
+from bale import Bot
 
 # --- تنظیمات اصلی ---
 BOT_TOKEN = "1076604701:J0PnHk3cAvUZ89OlHp2-DAEtFfGnifPvruw"  # <--- حتماً توکن خودت را اینجا بگذار
-ADMIN_ID =  995076502              # <--- حتماً آیدی عددی خودت را اینجا بگذار
+ADMIN_ID = 995076502               # <--- حتماً آیدی عددی خودت را اینجا بگذار
 
 client = Bot(token=BOT_TOKEN)
 
-# ذخیره اطلاعات
+# ذخیره اطلاعات در حافظه
 official_members = set()
 pending_requests = {}
 
-async def is_admin(user_id):
-    return user_id == ADMIN_ID
-
-# تابع اصلی برای مدیریت پیام‌ها
 async def handle_messages(message):
     text = message.text
     user_id = message.author.id
@@ -42,42 +38,47 @@ async def handle_messages(message):
 
     # تایید توسط مدیر
     elif text.startswith("/accept"):
-        if await is_admin(user_id):
+        if user_id == ADMIN_ID:
             try:
                 target = int(text.split()[1])
                 official_members.add(target)
                 if target in pending_requests: del pending_requests[target]
                 await client.send_message(target, "تبریک! شما عضو تیم شدید. 🎉")
-                await message.reply(f"✅ کاربر {target} تایید شد.")
+                await client.send_message(ADMIN_ID, f"✅ کاربر {target} تایید شد.")
             except:
-                await message.reply("استفاده غلط. مثال: `/accept 12345`")
+                await client.send_message(ADMIN_ID, "استفاده غلط. مثال: `/accept 12345`")
         
     # رد توسط مدیر
     elif text.startswith("/reject"):
-        if await is_admin(user_id):
+        if user_id == ADMIN_ID:
             try:
                 target = int(text.split()[1])
                 if target in pending_requests: del pending_requests[target]
                 await client.send_message(target, "متأسفانه درخواست شما رد شد. ❌")
-                await message.reply(f"❌ کاربر {target} رد شد.")
+                await client.send_message(ADMIN_ID, f"❌ کاربر {target} رد شد.")
             except:
-                await message.reply("استفاده غلط. مثال: `/reject 12345`")
+                await client.send_message(ADMIN_ID, "استفاده غلط. مثال: `/reject 12345`")
 
     # اضافه کردن دستی توسط مدیر
     elif text.startswith("/add"):
-        if await is_admin(user_id):
+        if user_id == ADMIN_ID:
             try:
                 target = int(text.split()[1])
                 official_members.add(target)
-                await message.reply(f"✅ کاربر {target} اضافه شد.")
+                await client.send_message(ADMIN_ID, f"✅ کاربر {target} اضافه شد.")
                 await client.send_message(target, "تو مستقیماً به تیم اضافه شدی! 🎊")
             except:
-                await message.reply("استفاده غلط. مثال: `/add 12345`")
+                await client.send_message(ADMIN_ID, "استفاده غلط. مثال: `/add 12345`")
 
     # ارسال پیام گروهی (Broadcasting)
     elif text.startswith("/broadcast"):
-        if await is_admin(user_id):
-            msg_content = text.split(maxsplit=1)[1]
+        if user_id == ADMIN_ID:
+            parts = text.split(maxsplit=1)
+            if len(parts) < 2:
+                await client.send_message(ADMIN_ID, "لطفاً پیام خود را بنویسید. مثال: `/broadcast سلام تیم`")
+                return
+            
+            msg_content = parts[1]
             count = 0
             for m_id in official_members:
                 try:
@@ -85,14 +86,18 @@ async def handle_messages(message):
                     count += 1
                 except:
                     pass
-            await message.reply(f"✅ پیام به {count} نفر ارسال شد.")
+            await client.send_message(ADMIN_ID, f"✅ پیام به {count} نفر ارسال شد.")
 
-# اجرای ربات
+# تابع اصلی برای اجرای ربات
 async def main():
     print("Bot is starting...")
-    # این بخش باعث می‌شود ربات به صورت مداوم پیام‌ها را چک کند
-    await client.run()
+    # استفاده از متد صحیح برای اجرای ربات در حالت async
+    async with client:
+        await client.run()
 
 if __name__ == "__main__":
-    asyncio.run(main())
-    
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("Bot stopped.")
+        
