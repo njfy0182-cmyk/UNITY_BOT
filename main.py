@@ -1,92 +1,147 @@
-import telebot
-from telebot import types
+from bale import Bot, Message
+from bale.handlers import CommandHandler
+import asyncio
 
-# مشخصات ربات
-BOT_TOKEN = '1076604701:J0PnHk3cAvUZ89OlHp2-DAEtFfGnifPvruw'
-bot = telebot.Bot(BOT_TOKEN)
+# --- تنظیمات اصلی ---
+BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"  # توکن ربات را اینجا بگذار
+ADMIN_ID = 995076502               # آیدی عددی خودت را اینجا بگذار (بدون @)
 
-# آیدی ادمین (حتماً با آیدی خودت عوض کن)
-ADMIN_ID = ‎@vector_UT
+client = Bot(token=BOT_TOKEN)
 
-# دیتابیس‌های ربات
-OFFICIAL_MEMBERS = set() # فقط اعضای تایید شده اینجا هستند
-all_chat_ids = set()     # همه کسانی که با ربات چت کرده‌اند (برای مدیریت)
-pending_requests = {}   # درخواست‌های در جریان
+# ذخیره اطلاعات در حافظه (با ریست شدن ربات پاک می‌شود، اما برای شروع عالی است)
+official_members = set()  # لیست آیدی‌های اعضای رسمی
+pending_requests = {}     # درخواست‌های منتظر تایید: {user_id: {name, username, level}}
 
-@bot.message_handler(commands=['start'])
-def send_welcome(message):
-    chat_id = message.chat.id
-    all_chat_ids.add(chat_id)
-    
-    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    btn_join = types.KeyboardButton("📝 درخواست عضویت")
-    btn_info = types.KeyboardButton("ℹ️ اطلاعات تیم")
-    markup.add(btn_join, btn_info)
-    
-    bot.send_message(chat_id, "سلام! به سیستم مدیریت تیم خوش آمدی.", reply_markup=markup)
+# --- توابع کمکی ---
 
-@bot.message_handler(func=lambda message: message.text == "📝 درخواست عضویت")
-def request_join(message):
-    msg = bot.send_message(message.chat.id, "لطفاً نام و سطح بازی خود را بنویسید:")
-    bot.register_next_step_handler(msg, process_join_step)
+async def is_admin(user_id):
+    return user_id == ADMIN_ID
 
-def process_join_step(message):
-    user_info = message.text
-    user_id = message.chat.id
-    
-    # ذخیره درخواست موقت
-    pending_requests[user_id] = user_info
-    
-    # ارسال به ادمین برای تصمیم‌گیری
-    markup = types.InlineKeyboardMarkup()
-    btn_accept = types.InlineKeyboardButton("✅ تایید و عضویت", callback_data=f"accept_{user_id}")
-    btn_reject = types.InlineKeyboardButton("❌ رد کردن", callback_data=f"reject_{user_id}")
-    markup.add(btn_accept, btn_reject)
-    
-    bot.send_message(ADMIN_ID, f"🔔 درخواست جدید!\nاطلاعات: {user_info}\nآیدی: {user_id}", reply_markup=markup)
-    bot.send_message(user_id, "✅ درخواست شما برای ادمین ارسال شد. منتظر تایید باشید.")
+# --- دستورات کاربران ---
 
-@bot.callback_query_handler(func=lambda call: call.data.startswith(('accept_', 'reject_')))
-def callback_query(call):
-    action, user_id = call.data.split('_')
-    user_id = int(user_id)
-    
-    if action == 'accept':
-        # اضافه کردن به لیست اعضای رسمی (بخش هویت)
-        OFFICIAL_MEMBERS.add(user_id)
-        bot.answer_callback_query(call.id, "تایید شد!")
-        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text=f"✅ کاربر تایید و به لیست اعضا اضافه شد.")
-        bot.send_message(user_id, "🎉 تبریک! شما رسماً عضو تیم شدید. حالا پیام‌های تیم را دریافت خواهید کرد.")
+@client.handle(CommandHandler("start"))
+async def start(message: Message):
+    if message.author.id in official_members:
+        await message.reply("سلام! تو از اعضای رسمی تیم هستی. خوش آمدی! 😊")
     else:
-        bot.answer_callback_query(call.id, "رد شد!")
-        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text=f"❌ درخواست رد شد.")
-        bot.send_message(user_id, "❌ متاسفیم، درخواست شما تایید نشد.")
+        await message.reply(
+            "سلام! برای عضویت در تیم، لطفاً روی دکمه زیر بزن یا دستور زیر را ارسال کن:\n"
+            "`/join`"
+        )
 
-# دستور اصلی: ارسال پیام فقط به اعضای تایید شده
-@bot.message_handler(commands=['broadcast'])
-def broadcast(message):
-    if message.chat.id == ADMIN_ID:
-        msg_text = message.text.replace('/broadcast ', '')
-        if not msg_text:
-            bot.send_message(ADMIN_ID, "لطفا متن پیام را بنویسید.")
-            return
+@client.handle(CommandHandler("join"))
+async def join_request(message: Message):
+    user = message.author
+    if user.id in official_members:
+        await message.reply("تو قبلاً عضو تیم بودی!")
+        return
+
+    # ثبت درخواست
+    pending_requests[user.id] = {
+        "name": user.first_name,
+        "username": f"@{user.username}" if user.username else "بدون یوزرنیم",
+        "level": "نامشخص" # می‌توان در آینده فرم اضافه کرد
+    }
+    
+    await message.reply("درخواست تو برای عضویت ارسال شد. منتظر تایید مدیر باش. ✅")
+    
+    # ارسال پیام به مدیر برای تایید
+    admin_msg = (
+        f"🔔 **درخواست عضویت جدید:**\n\n"
+        f"👤 نام: {user.first_name}\n"
+        f"🆔 آیدی: {user.id}\n"
+        f"🔗 یوزرنیم: {pending_requests[user.id]['username']}\n\n"
+        f"برای تایید دستور زیر را بزن:\n"
+        f"`/accept {user.id}`\n\n"
+        f"برای رد کردن دستور زیر را بزن:\n"
+        f"`/reject {user.id}`"
+    )
+    await client.send_message(ADMIN_ID, admin_msg)
+
+# --- دستورات مدیر ---
+
+@client.handle(CommandHandler("accept"))
+async def accept_user(message: Message):
+    if not await is_admin(message.author.id):
+        return
+
+    try:
+        target_id = int(message.text.split()[1])
+        if target_id in pending_requests:
+            official_members.add(target_id)
+            del pending_requests[target_id]
+            await client.send_message(target_id, "تبریک! درخواست شما تایید شد و شما عضو رسمی تیم شدید. 🎉")
+            await message.reply(f"✅ کاربر {target_id} تایید شد.")
+        else:
+            await message.reply("این درخواست در لیست وجود ندارد.")
+    except:
+        await message.reply("نحوه‌ی استفاده: `/accept 123456789`")
+
+@client.handle(CommandHandler("reject"))
+async def reject_user(message: Message):
+    if not await is_admin(message.author.id):
+        return
+
+    try:
+        target_id = int(message.text.split()[1])
+        if target_id in pending_requests:
+            del pending_requests[target_id]
+            await client.send_message(target_id, "متأسفانه درخواست عضویت شما رد شد. ❌")
+            await message.reply(f"❌ کاربر {target_id} رد شد.")
+        else:
+            await message.reply("این درخواست در لیست وجود ندارد.")
+    except:
+        await message.reply("نحوه‌ی استفاده: `/reject 123456789`")
+
+@client.handle(CommandHandler("add"))
+async def add_manual(message: Message):
+    """اضافه کردن مستقیم با آیدی عددی: /add 123456789"""
+    if not await is_admin(message.author.id):
+        return
+    
+    try:
+        target_id = int(message.text.split()[1])
+        official_members.add(target_id)
+        await message.reply(f"✅ کاربر {target_id} مستقیماً به لیست اعضا اضافه شد.")
+        await client.send_message(target_id, "تو به عنوان عضو رسمی به تیم اضافه شدی! 🎊")
+    except:
+        await message.reply("نحوه‌ی استفاده: `/add 123456789`")
+
+@client.handle(CommandHandler("broadcast"))
+async def broadcast(message: Message):
+    """ارسال پیام به همه اعضای رسمی: /broadcast سلام تیم"""
+    if not await is_admin(message.author.id):
+        return
+
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.reply("لطفاً پیام خود را بنویسید. مثال: `/broadcast سلام تیم`")
+        return
+
+    text_to_send = parts[1]
+    count = 0
+    for member_id in official_members:
+        try:
+            await client.send_message(member_id, f"📢 **پیام از مدیریت:**\n\n{text_to_send}")
+            count += 1
+        except:
+            pass # اگر کاربر ربات را بلاک کرده باشد
+    
+    await message.reply(f"✅ پیام به {count} عضو ارسال شد.")
+
+@client.handle(CommandHandler("members"))
+async def list_members(message: Message):
+    """مشاهده لیست اعضا: /members"""
+    if not await is_admin(message.author.id):
+        return
+    
+    if not official_members:
+        await message.reply("هنوز هیچ عضو رسمی نداریم.")
+        return
         
-        count = 0
-        # اینجا فیلتر هویت اعمال می‌شود: فقط MEMBERS
-        for member_id in OFFICIAL_MEMBERS:
-            try:
-                bot.send_message(member_id, f"📢 **پیام جدید از مدیریت:**\n\n{msg_text}")
-                count += 1
-            except:
-                pass
-        bot.send_message(ADMIN_ID, f"✅ پیام فقط به {count} عضو رسمی ارسال شد.")
-    else:
-        bot.send_message(message.chat.id, "شما دسترسی ادمین ندارید.")
+    list_str = "\n".join([f"🆔 {m}" for m in official_members])
+    await message.reply(f"📋 **لیست اعضای رسمی:**\n\n{list_str}")
 
-@bot.message_handler(func=lambda message: message.text == "ℹ️ اطلاعات تیم")
-def team_info(message):
-    bot.send_message(message.chat.id, "این تیم برای بازیکنان تایید شده است.")
-
-print("Bot is running with Identity System...")
-bot.infinity_polling()
-  
+# --- شروع به کار ربات ---
+print("Bot is starting...")
+client.run()
