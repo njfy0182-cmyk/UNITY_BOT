@@ -1,8 +1,9 @@
-from bale import Bot
+from bale import Bot, Message
+from bale.handlers import CommandHandler
 
 # --- تنظیمات اصلی ---
-BOT_TOKEN = "1076604701:J0PnHk3cAvUZ89OlHp2"  # <--- حتماً توکن خودت را اینجا بگذار
-ADMIN_ID = 995076502               # <--- حتماً آیدی عددی خودت را اینجا بگذار
+BOT_TOKEN = "1076604701:J0PnHk3cAvUZ89OlHp2"  # <--- توکن ربات خودت را اینجا بگذار
+ADMIN_ID = 995076502               # <--- آیدی عددی خودت را اینجا بگذار (بدون @)
 
 client = Bot(token=BOT_TOKEN)
 
@@ -10,62 +11,106 @@ client = Bot(token=BOT_TOKEN)
 official_members = set()
 pending_requests = {}
 
-# --- هندلرها (Handlers) ---
+@client.listen('on_ready')
+async def on_ready_handler():
+    print(f"Bot is ready as {client.user}!")
 
-@client.handle_command("start")
-async def start(message):
-    if message.author.id in official_members:
-        await message.reply("سلام! تو از اعضای رسمی تیم هستی. 😊")
-    else:
-        await message.reply("برای عضویت، دستور /join را بفرست.")
-
-@client.handle_command("join")
-async def join_request(message):
+@client.handle(CommandHandler("start"))
+async def start_command(message: Message):
     user_id = message.author.id
     if user_id in official_members:
-        await message.reply("تو قبلاً عضو هستی.")
+        await message.reply("سلام! تو از اعضای رسمی تیم هستی. 😊")
+    else:
+        await message.reply("سلام! برای عضویت در تیم، دستور زیر را ارسال کن:\n`/join`")
+
+@client.handle(CommandHandler("join"))
+async def join_command(message: Message):
+    user = message.author
+    if user.id in official_members:
+        await message.reply("تو قبلاً عضو تیم بودی!")
         return
     
-    pending_requests[user_id] = {"name": message.author.first_name}
-    await message.reply("درخواست شما ارسال شد. منتظر تایید مدیر باشید. ✅")
+    pending_requests[user.id] = {"name": user.first_name}
+    await message.reply("درخواست تو برای عضویت ارسال شد. منتظر تایید مدیر باش. ✅")
     
     admin_msg = (
-        f"🔔 درخواست جدید:\n\n"
-        f"👤 نام: {message.author.first_name}\n"
-        f"🆔 آیدی: {user_id}\n\n"
-        f"برای تایید: `/accept {user_id}`\n"
-        f"برای رد: `/reject {user_id}`"
+        f"🔔 درخواست عضویت جدید:\n\n"
+        f"👤 نام: {user.first_name}\n"
+        f"🆔 آیدی: {user.id}\n\n"
+        f"برای تایید دستور زیر را بزن:\n`/accept {user.id}`\n\n"
+        f"برای رد کردن دستور زیر را بزن:\n`/reject {user.id}`"
     )
     await client.send_message(ADMIN_ID, admin_msg)
 
-@client.handle_command("accept")
-async def accept_user(message):
-    if message.author.id == ADMIN_ID:
-        try:
-            target = int(message.text.split()[1])
-            official_members.add(target)
-            if target in pending_requests: del pending_requests[target]
-            await client.send_message(target, "تبریک! شما عضو تیم شدید. 🎉")
-            await client.send_message(ADMIN_ID, f"✅ کاربر {target} تایید شد.")
-        except:
-            await client.send_message(ADMIN_ID, "استفاده غلط. مثال: `/accept 12345`")
+@client.handle(CommandHandler("accept"))
+async def accept_command(message: Message):
+    if message.author.id != ADMIN_ID:
+        return
+    
+    try:
+        parts = message.text.split()
+        target_id = int(parts[1])
+        official_members.add(target_id)
+        if target_id in pending_requests:
+            del pending_requests[target_id]
+        
+        await client.send_message(target_id, "تبریک! درخواست عضویت شما تایید شد. 🎉")
+        await message.reply(f"✅ کاربر {target_id} تایید شد و به تیم پیوست.")
+    except Exception as e:
+        await message.reply("نحوه استفاده صحیح: `/accept 123456789`")
 
-@client.handle_command("reject")
-async def reject_user(message):
-    if message.author.id == ADMIN_ID:
-        try:
-            target = int(message.text.split()[1])
-            if target in pending_requests: del pending_requests[target]
-            await client.send_message(target, "متأسفانه درخواست شما رد شد. ❌")
-            await client.send_message(ADMIN_ID, f"❌ کاربر {target} رد شد.")
-        except:
-            await client.send_message(ADMIN_ID, "استفاده غلط. مثال: `/reject 12345`")
+@client.handle(CommandHandler("reject"))
+async def reject_command(message: Message):
+    if message.author.id != ADMIN_ID:
+        return
+    
+    try:
+        parts = message.text.split()
+        target_id = int(parts[1])
+        if target_id in pending_requests:
+            del pending_requests[target_id]
+        
+        await client.send_message(target_id, "متأسفانه درخواست عضویت شما رد شد. ❌")
+        await message.reply(f"❌ کاربر {target_id} رد شد.")
+    except Exception as e:
+        await message.reply("نحوه استفاده صحیح: `/reject 123456789`")
 
-@client.handle_command("add")
-async def add_manual(message):
-    if message.author.id == ADMIN_ID:
+@client.handle(CommandHandler("add"))
+async def add_command(message: Message):
+    if message.author.id != ADMIN_ID:
+        return
+    
+    try:
+        parts = message.text.split()
+        target_id = int(parts[1])
+        official_members.add(target_id)
+        
+        await client.send_message(target_id, "تو مستقیماً به عنوان عضو رسمی به تیم اضافه شدی! 🎊")
+        await message.reply(f"✅ کاربر {target_id} به لیست اعضا اضافه شد.")
+    except Exception as e:
+        await message.reply("نحوه استفاده صحیح: `/add 123456789`")
+
+@client.handle(CommandHandler("broadcast"))
+async def broadcast_command(message: Message):
+    if message.author.id != ADMIN_ID:
+        return
+    
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.reply("لطفاً پیام خود را بعد از دستور بنویسید:\n`/broadcast سلام تیم`")
+        return
+    
+    text_to_send = parts[1]
+    count = 0
+    for member_id in official_members:
         try:
-            target = int(message.text.split()[1])
-            official_members.add(target)
-            await client.send_message(ADMIN_ID, f"✅ کاربر {target} اضافه شد.")
+            await client.send_message(member_id, f"📢 **پیام مدیریت:**\n\n{text_to_send}")
+            count += 1
+        except:
+            pass
             
+    await message.reply(f"✅ پیام با موفقیت به {count} عضو رسمی ارسال شد.")
+
+# اجرای ربات
+client.run()
+        
