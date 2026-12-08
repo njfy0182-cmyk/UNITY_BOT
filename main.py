@@ -1,24 +1,23 @@
 from bale import Bot, Message
 
 # --- تنظیمات اصلی ---
-BOT_TOKEN = "1076604701:J0PnHk3cAvUZ89OlHp2"  # <--- توکن خودت را اینجا بگذار
+BOT_TOKEN = "1076604701:J0PnHk3cAvUZ89OlHp2-DAEtFfGnifPvruw"  # <--- توکن خودت را اینجا بگذار
 ADMIN_ID = 995076502               # <--- آیدی عددی خودت را اینجا بگذار
 
 client = Bot(token=BOT_TOKEN)
 
-# ذخیره اطلاعات در حافظه
+# ذخیره اطلاعات در حافظه (با بستن برنامه، این لیست‌ها خالی می‌شوند)
 official_members = set()
 pending_requests = {}
-
-@client.on_ready
-async def on_ready_handler():
-    print(f"Bot is ready!")
 
 @client.on_message
 async def handle_messages(message: Message):
     global pending_requests
     user_id = message.author.id
     text = message.text
+
+    if not text:
+        return
 
     # دستور شروع
     if text == "/start":
@@ -50,27 +49,29 @@ async def handle_messages(message: Message):
     if text.startswith("/accept"):
         if user_id == ADMIN_ID:
             try:
-                target_id = int(text.split()[1])
+                parts = text.split()
+                target_id = int(parts[1])
                 official_members.add(target_id)
                 if target_id in pending_requests:
                     del pending_requests[target_id]
                 await client.send_message(target_id, "تبریک! درخواست عضویت شما تایید شد. 🎉")
                 await message.reply(f"✅ کاربر {target_id} تایید شد.")
             except:
-                await message.reply("نحوه استفاده: `/accept 123456789`")
+                await message.reply("نحوه استفاده: /accept 123456789")
         return
 
     # دستور رد توسط مدیر
     if text.startswith("/reject"):
         if user_id == ADMIN_ID:
             try:
-                target_id = int(text.split()[1])
+                parts = text.split()
+                target_id = int(parts[1])
                 if target_id in pending_requests:
                     del pending_requests[target_id]
                 await client.send_message(target_id, "متأسفانه درخواست عضویت شما رد شد. ❌")
                 await message.reply(f"❌ کاربر {target_id} رد شد.")
             except:
-                await message.reply("نحوه استفاده: `/reject 123456789`")
+                await message.reply("نحوه استفاده: /reject 123456789")
         return
 
     # دستور اضافه کردن مستقیم توسط مدیر
@@ -82,7 +83,7 @@ async def handle_messages(message: Message):
                 await client.send_message(target_id, "تو مستقیماً به عنوان عضو رسمی به تیم اضافه شدی! 🎊")
                 await message.reply(f"✅ کاربر {target_id} اضافه شد.")
             except:
-                await message.reply("نحوه استفاده: `/add 123456789`")
+                await message.reply("نحوه استفاده: /add 123456789")
         return
 
     # دستور ارسال پیام گروهی توسط مدیر
@@ -93,14 +94,15 @@ async def handle_messages(message: Message):
                 count = 0
                 for m_id in official_members:
                     try:
-                        await client.send_message(m_id, f"📢 **پیام مدیریت:**\n\n{content}")
+                        await client.send_message(m_id, f"📢 پیام مدیریت:\n\n{content}")
                         count += 1
                     except:
                         continue
                 await message.reply(f"✅ پیام به {count} نفر ارسال شد.")
             except:
-                await message.reply("نحوه استفاده: `/broadcast سلام تیم`")
+                await message.reply("نحوه استفاده: /broadcast سلام تیم")
         return
 
+print("Bot is running...")
 client.run()
-            
+                
